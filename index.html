@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KhataAI - Kagaz ka khata, digital hisaab</title>
+<meta name="description" content="KhataAI turns a photo of a paper udhaar khata into a digital ledger with totals and WhatsApp reminders. Built for Pakistani dukaan dar.">
+<style>
+  :root{
+    --green:#0b5d3b; --green-dark:#07402a; --amber:#f2a81d; --paper:#fff8ea;
+    --ink:#1d2521; --muted:#68736d; --line:#e5ddcb; --card:#ffffff;
+    --red:#c0392b; --bg:#f4f1e8; --radius:16px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:linear-gradient(135deg,var(--green-dark),var(--green));color:#fff;padding:22px 16px 30px}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+  .logo{display:flex;align-items:center;gap:12px}
+  .logo-mark{width:46px;height:46px;border-radius:12px;background:var(--amber);color:var(--green-dark);font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center}
+  .logo h1{font-size:26px;letter-spacing:.2px}
+  .logo h1 span{color:var(--amber)}
+  .tagline{margin-top:8px;opacity:.92;font-size:15px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:-18px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:0 4px 14px rgba(20,40,30,.06)}
+  .stat small{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+  .stat b{display:block;font-size:22px;margin-top:4px}
+  .stat.pending b{color:var(--red)} .stat.paid b{color:var(--green)}
+  main{padding:22px 0 40px}
+  .grid{display:grid;grid-template-columns:400px 1fr;gap:18px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:0 4px 14px rgba(20,40,30,.05)}
+  .card h2{font-size:17px;margin-bottom:6px}
+  .card p.hint{color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.5}
+  .khata-paper{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px 18px 14px;overflow:hidden;
+    background-image:repeating-linear-gradient(transparent,transparent 31px,#eadfc4 32px)}
+  .khata-paper::before{content:"";position:absolute;left:38px;top:0;bottom:0;width:1px;background:#e8b4a0;opacity:.7}
+  .khata-paper h3{text-align:center;font-size:15px;letter-spacing:2px;color:var(--green-dark);margin-bottom:12px}
+  .khata-line{display:flex;justify-content:space-between;font-family:"Segoe Print","Comic Sans MS",cursive;font-size:14.5px;line-height:32px;color:#33302a;padding-left:34px}
+  .khata-line b{font-weight:600}
+  .scanline{position:absolute;left:0;right:0;height:44px;top:-50px;background:linear-gradient(180deg,transparent,rgba(242,168,29,.45),transparent);border-bottom:2px solid var(--amber);display:none}
+  .scanning .scanline{display:block;animation:scan 1.1s ease-in-out infinite alternate}
+  @keyframes scan{from{top:-10px}to{top:calc(100% - 40px)}}
+  #photoPreview{display:none;width:100%;border-radius:10px;border:1px solid var(--line)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+  .btn-primary{background:var(--green);color:#fff;width:100%}
+  .btn-primary:hover{background:var(--green-dark)}
+  .btn-amber{background:var(--amber);color:#3a2a00;width:100%}
+  .btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .btn-small{padding:7px 11px;font-size:13px;border-radius:9px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row .btn{flex:1}
+  .status{font-size:13.5px;color:var(--green-dark);min-height:20px;margin-top:12px;font-weight:600}
+  details{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+  summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--green-dark)}
+  details p{font-size:12.5px;color:var(--muted);line-height:1.55;margin:8px 0}
+  input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;background:#fff;color:var(--ink)}
+  label{font-size:12.5px;font-weight:600;color:var(--muted);display:block;margin:10px 0 5px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;padding:8px 6px;border-bottom:2px solid var(--line)}
+  td{padding:6px;border-bottom:1px solid #f0ead9;vertical-align:middle}
+  td input{border:1px solid transparent;padding:7px 8px;background:transparent}
+  td input:hover,td input:focus{border-color:var(--line);background:#fff}
+  td.amount input{text-align:right;font-weight:700;width:96px}
+  .pill{border:0;cursor:pointer;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px}
+  .pill.pending{background:#fdeceb;color:var(--red)}
+  .pill.paid{background:#e6f4ec;color:var(--green)}
+  .icon-btn{border:0;background:none;cursor:pointer;font-size:16px;color:var(--muted);padding:4px}
+  .icon-btn:hover{color:var(--red)}
+  .toolbar{display:flex;gap:10px;margin-bottom:12px}
+  .toolbar input{flex:1}
+  .people{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:14px}
+  .person{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fffdf6}
+  .person b{font-size:15px}
+  .person .balance{font-size:20px;font-weight:800;color:var(--red);margin:5px 0 2px}
+  .person .balance.clear{color:var(--green)}
+  .person small{color:var(--muted)}
+  .person .btn{width:100%;margin-top:10px}
+  .add-grid{display:grid;grid-template-columns:1.3fr 1.3fr .8fr auto;gap:10px;align-items:end}
+  #reminderBox{display:none;margin-top:16px;background:#e9f7ee;border:1px solid #bfe3cd;border-radius:14px;padding:16px}
+  #reminderBox h3{font-size:15px;margin-bottom:8px;color:var(--green-dark)}
+  #reminderText{white-space:pre-wrap;font-size:14px;line-height:1.6;background:#fff;border-radius:10px;padding:12px;border:1px solid #d7ecdf}
+  .empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:14px}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:0 16px 34px;line-height:1.7}
+  @media(max-width:860px){
+    .grid{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .add-grid{grid-template-columns:1fr 1fr}
+    th.hide,td.hide{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="logo">
+      <div class="logo-mark">K</div>
+      <div>
+        <h1>Khata<span>AI</span></h1>
+        <div class="tagline">Kagaz ka khata, digital hisaab. Photo lagao, udhaar ki list tayyar.</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><small>Total udhaar</small><b id="statTotal">Rs 0</b></div>
+    <div class="stat pending"><small>Baaki lena hai</small><b id="statPending">Rs 0</b></div>
+    <div class="stat paid"><small>Mil gaya</small><b id="statPaid">Rs 0</b></div>
+    <div class="stat"><small>Grahak</small><b id="statPeople">0</b></div>
+  </section>
+</div>
+
+<main class="wrap">
+  <div class="grid">
+    <section class="card">
+      <h2>1. Khatay ki photo</h2>
+      <p class="hint">Sample khata pehle se laga hai. Scan dabao aur dekho AI naam aur rakam kaise nikalta hai. Apni photo bhi laga sakte ho.</p>
+
+      <div class="khata-paper" id="khataPaper">
+        <div class="scanline"></div>
+        <h3>UDHAAR KHATA</h3>
+        <div id="khataLines"></div>
+      </div>
+      <img id="photoPreview" alt="Uploaded khata photo">
+
+      <div style="height:14px"></div>
+      <button class="btn btn-amber" id="scanBtn" type="button">AI se scan karo</button>
+      <div style="height:10px"></div>
+      <div class="row">
+        <label class="btn btn-ghost" for="photoInput" style="margin:0">Apni photo lagao</label>
+        <button class="btn btn-ghost" id="resetBtn" type="button">Sample wapas lao</button>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" hidden>
+      <div class="status" id="status" role="status"></div>
+
+      <details>
+        <summary>Asli photo par AI chalana hai?</summary>
+        <p>Apni Google Gemini API key yahan dalo. Key sirf tumhare browser me rehti hai, kahin bheji nahi jati siwaye Google ke. Key ke baghair sample demo chalta hai aur entries haath se bhi dal sakte ho.</p>
+        <label for="apiKey">Gemini API key</label>
+        <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
+        <label for="modelName">Model</label>
+        <input type="text" id="modelName" value="gemini-2.5-flash">
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>2. Digital khata</h2>
+      <p class="hint">Har entry theek kar sakte ho. Naam, cheez ya rakam par click karke badlo. Baaki par click karne se wo Mil gaya ho jayega.</p>
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="Naam ya cheez dhundo...">
+      </div>
+      <div id="tableWrap"></div>
+
+      <h2 style="margin-top:22px">Har bande ka hisaab</h2>
+      <div class="people" id="people"></div>
+
+      <div id="reminderBox">
+        <h3>WhatsApp reminder tayyar hai</h3>
+        <div id="reminderText"></div>
+        <div style="height:12px"></div>
+        <div class="row">
+          <button class="btn btn-ghost" id="copyReminder" type="button">Message copy karo</button>
+          <a class="btn btn-primary" id="waReminder" href="#" target="_blank" rel="noopener">WhatsApp par bhejo</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:18px">
+    <h2>Nayi entry haath se dalo</h2>
+    <p class="hint">Photo na ho to yahan se seedha entry dal do.</p>
+    <form id="addForm" class="add-grid">
+      <div><label for="addName">Grahak ka naam</label><input id="addName" required placeholder="Maslan Ahmed Raza"></div>
+      <div><label for="addItem">Cheez</label><input id="addItem" required placeholder="Maslan Aata 10kg"></div>
+      <div><label for="addAmount">Rakam (Rs)</label><input id="addAmount" required type="number" min="1" placeholder="500"></div>
+      <button class="btn btn-primary" type="submit" style="width:auto">Entry dalo</button>
+    </form>
+  </section>
+</main>
+
+<footer>
+  KhataAI, Pakistani dukaan daron ke liye banaya gaya ek open source project.<br>
+  Built by Muhammad Haris (CodeNova), Lahore.
+</footer>
+<script>
+const SAMPLE = [
+  {name:"Ahmed Raza", item:"Aata 10kg", amount:1450, date:"12 Dec", paid:false},
+  {name:"Ahmed Raza", item:"Cheeni 2kg", amount:360, date:"12 Dec", paid:false},
+  {name:"Fatima Bibi", item:"Doodh 1 litre", amount:220, date:"13 Dec", paid:true},
+  {name:"Bilal Hussain", item:"Anday 1 darjan", amount:380, date:"13 Dec", paid:false},
+  {name:"Usman Tariq", item:"Chawal 5kg", amount:1750, date:"13 Dec", paid:false},
+  {name:"Fatima Bibi", item:"Ghee 1kg", amount:620, date:"14 Dec", paid:false},
+  {name:"Hassan Ali", item:"Chai patti 500g", amount:540, date:"14 Dec", paid:false},
+  {name:"Usman Tariq", item:"Daal 1kg", amount:340, date:"14 Dec", paid:true}
+];
+
+let entries = load();
+let uploadedImage = null; // {base64, mime}
+
+function load(){
+  try{
+    const saved = JSON.parse(localStorage.getItem("khataai_entries_v1"));
+    if(Array.isArray(saved) && saved.length) return saved;
+  }catch(e){}
+  return structuredClone(SAMPLE);
+}
+function save(){ localStorage.setItem("khataai_entries_v1", JSON.stringify(entries)); }
+function rs(n){ return "Rs " + Number(n || 0).toLocaleString("en-PK"); }
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function renderKhataPaper(){
+  document.getElementById("khataLines").innerHTML = SAMPLE.map(e =>
+    `<div class="khata-line"><span>${esc(e.name)}, ${esc(e.item)}</span><b>${e.amount}</b></div>`
+  ).join("");
+}
+
+function render(){
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const visible = entries.map((e,i)=>({...e,i})).filter(e =>
+    !q || e.name.toLowerCase().includes(q) || e.item.toLowerCase().includes(q));
+
+  const total = entries.reduce((s,e)=>s+Number(e.amount||0),0);
+  const pending = entries.filter(e=>!e.paid).reduce((s,e)=>s+Number(e.amount||0),0);
+  document.getElementById("statTotal").textContent = rs(total);
+  document.getElementById("statPending").textContent = rs(pending);
+  document.getElementById("statPaid").textContent = rs(total-pending);
+  document.getElementById("statPeople").textContent = new Set(entries.map(e=>e.name.trim().toLowerCase())).size;
+
+  const wrap = document.getElementById("tableWrap");
+  if(!visible.length){
+    wrap.innerHTML = `<div class="empty">Koi entry nahi mili. Scan karo ya neeche se nayi entry dalo.</div>`;
+  }else{
+    wrap.innerHTML = `<table>
+      <thead><tr><th>Grahak</th><th>Cheez</th><th class="hide">Tareekh</th><th style="text-align:right">Rakam</th><th>Halaat</th><th></th></tr></thead>
+      <tbody>${visible.map(e=>`<tr>
+        <td><input value="${esc(e.name)}" data-i="${e.i}" data-f="name" aria-label="Grahak ka naam"></td>
+        <td><input value="${esc(e.item)}" data-i="${e.i}" data-f="item" aria-label="Cheez"></td>
+        <td class="hide"><input value="${esc(e.date||"")}" data-i="${e.i}" data-f="date" style="width:82px" aria-label="Tareekh"></td>
+        <td class="amount"><input type="number" min="0" value="${Number(e.amount)||0}" data-i="${e.i}" data-f="amount" aria-label="Rakam"></td>
+        <td><button type="button" class="pill ${e.paid?"paid":"pending"}" data-toggle="${e.i}">${e.paid?"Mil gaya":"Baaki"}</button></td>
+        <td><button type="button" class="icon-btn" data-del="${e.i}" aria-label="Entry hatao" title="Entry hatao">✕</button></td>
+      </tr>`).join("")}</tbody></table>`;
+  }
+
+  const byPerson = {};
+  for(const e of entries){
+    const key = e.name.trim();
+    if(!key) continue;
+    byPerson[key] ??= {name:key, pending:0, count:0};
+    if(!e.paid){ byPerson[key].pending += Number(e.amount||0); byPerson[key].count++; }
+  }
+  document.getElementById("people").innerHTML = Object.values(byPerson)
+    .sort((a,b)=>b.pending-a.pending)
+    .map(p=>`<div class="person">
+      <b>${esc(p.name)}</b>
+      <div class="balance ${p.pending?"":"clear"}">${p.pending ? rs(p.pending) : "Hisaab saaf"}</div>
+      <small>${p.pending ? p.count + " entry baaki hai" : "Kuch lena baaki nahi"}</small>
+      ${p.pending ? `<button type="button" class="btn btn-primary btn-small" data-remind="${esc(p.name)}">WhatsApp reminder banao</button>` : ""}
+    </div>`).join("");
+  save();
+}
+
+function setStatus(msg){ document.getElementById("status").textContent = msg; }
+
+async function scan(){
+  const paper = document.getElementById("khataPaper");
+  const key = document.getElementById("apiKey").value.trim();
+  paper.classList.add("scanning");
+  document.getElementById("scanBtn").disabled = true;
+  try{
+    if(uploadedImage && key){
+      setStatus("AI photo parh raha hai...");
+      const found = await extractWithGemini(key);
+      if(!found.length) throw new Error("Photo me koi entry nahi mili. Saaf photo lagao ya haath se entry dalo.");
+      entries = found;
+      setStatus(`Ho gaya. AI ne ${found.length} entries nikal leen. Ghalti ho to table me theek kar lo.`);
+    }else if(uploadedImage && !key){
+      setStatus("Photo lag gayi hai. Asli AI scan ke liye neeche apni Gemini API key dalo, ya sample scan dekho.");
+      await wait(900);
+    }else{
+      for(const step of ["Photo parh raha hai...","Naam aur rakam nikal raha hai...","Har bande ka total bana raha hai..."]){
+        setStatus(step); await wait(750);
+      }
+      entries = structuredClone(SAMPLE);
+      setStatus("Ho gaya. Sample khatay se 8 entries nikal aayeen.");
+    }
+  }catch(err){
+    setStatus(err.message || "Scan nahi ho saka. Dobara koshish karo.");
+  }finally{
+    paper.classList.remove("scanning");
+    document.getElementById("scanBtn").disabled = false;
+    render();
+  }
+}
+function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+async function extractWithGemini(key){
+  const model = document.getElementById("modelName").value.trim() || "gemini-2.5-flash";
+  const prompt = `This is a photo of a Pakistani shopkeeper's paper credit ledger (udhaar khata). Extract every entry.
+Return ONLY a JSON array, no markdown, in this exact shape:
+[{"name":"customer name","item":"item bought","amount":123,"date":"12 Dec","paid":false}]
+Rules: amount is a number in rupees with no commas. If the item is unclear, use "Udhaar". If the date is unclear, use "". paid is true only if the entry is clearly crossed out or marked paid. Read Urdu, Roman Urdu and English handwriting.`;
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method:"POST",
+    headers:{"Content-Type":"application/json","x-goog-api-key":key},
+    body:JSON.stringify({contents:[{parts:[
+      {text:prompt},
+      {inline_data:{mime_type:uploadedImage.mime, data:uploadedImage.base64}}
+    ]}], generationConfig:{response_mime_type:"application/json"}})
+  });
+  if(!res.ok) throw new Error("Gemini API ne jawab nahi diya (" + res.status + "). Key aur model ka naam check karo.");
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("") || "[]";
+  const parsed = JSON.parse(text.replace(/```json|```/g,"").trim());
+  if(!Array.isArray(parsed)) return [];
+  return parsed.filter(e=>e && e.name).map(e=>({
+    name:String(e.name), item:String(e.item||"Udhaar"),
+    amount:Number(String(e.amount).replace(/[^0-9.]/g,""))||0,
+    date:String(e.date||""), paid:Boolean(e.paid)
+  }));
+}
+
+document.getElementById("scanBtn").addEventListener("click", scan);
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("resetBtn").addEventListener("click", ()=>{
+  uploadedImage = null;
+  document.getElementById("photoPreview").style.display = "none";
+  document.getElementById("khataPaper").style.display = "";
+  entries = structuredClone(SAMPLE);
+  setStatus("Sample khata wapas aa gaya hai.");
+  render();
+});
+
+document.getElementById("photoInput").addEventListener("change", ev=>{
+  const file = ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    const dataUrl = reader.result;
+    uploadedImage = {base64:String(dataUrl).split(",")[1], mime:file.type || "image/jpeg"};
+    const img = document.getElementById("photoPreview");
+    img.src = dataUrl; img.style.display = "block";
+    document.getElementById("khataPaper").style.display = "none";
+    setStatus("Photo lag gayi. Ab AI se scan karo dabao.");
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById("tableWrap").addEventListener("input", ev=>{
+  const el = ev.target.closest("input[data-i]");
+  if(!el) return;
+  const i = Number(el.dataset.i), f = el.dataset.f;
+  entries[i][f] = f === "amount" ? Number(el.value)||0 : el.value;
+  save();
+  // Totals update without stealing focus from the field being edited.
+  const total = entries.reduce((s,e)=>s+Number(e.amount||0),0);
+  const pending = entries.filter(e=>!e.paid).reduce((s,e)=>s+Number(e.amount||0),0);
+  document.getElementById("statTotal").textContent = rs(total);
+  document.getElementById("statPending").textContent = rs(pending);
+  document.getElementById("statPaid").textContent = rs(total-pending);
+});
+document.getElementById("tableWrap").addEventListener("change", render);
+document.getElementById("tableWrap").addEventListener("click", ev=>{
+  const toggle = ev.target.closest("[data-toggle]");
+  const del = ev.target.closest("[data-del]");
+  if(toggle){ const i=Number(toggle.dataset.toggle); entries[i].paid = !entries[i].paid; render(); }
+  if(del){ entries.splice(Number(del.dataset.del),1); render(); }
+});
+
+document.getElementById("people").addEventListener("click", ev=>{
+  const btn = ev.target.closest("[data-remind]");
+  if(!btn) return;
+  const name = btn.dataset.remind;
+  const mine = entries.filter(e=>e.name.trim()===name && !e.paid);
+  const total = mine.reduce((s,e)=>s+Number(e.amount||0),0);
+  const lines = mine.map(e=>`- ${e.item}: ${rs(e.amount)}${e.date ? " ("+e.date+")" : ""}`).join("\n");
+  const msg = `Assalam o Alaikum ${name} bhai,\nUmeed hai aap khairiyat se honge. Dukaan ke khatay me aap ke ${rs(total)} baaki hain:\n${lines}\nJab asaani ho, hisaab kar dijiye ga. Shukriya.`;
+  document.getElementById("reminderText").textContent = msg;
+  document.getElementById("waReminder").href = "https://wa.me/?text=" + encodeURIComponent(msg);
+  const box = document.getElementById("reminderBox");
+  box.style.display = "block";
+  box.scrollIntoView({behavior:"smooth", block:"nearest"});
+});
+
+document.getElementById("copyReminder").addEventListener("click", async ev=>{
+  await navigator.clipboard.writeText(document.getElementById("reminderText").textContent);
+  ev.target.textContent = "Copy ho gaya";
+  setTimeout(()=>ev.target.textContent = "Message copy karo", 1800);
+});
+
+document.getElementById("addForm").addEventListener("submit", ev=>{
+  ev.preventDefault();
+  entries.unshift({
+    name:document.getElementById("addName").value.trim(),
+    item:document.getElementById("addItem").value.trim(),
+    amount:Number(document.getElementById("addAmount").value)||0,
+    date:new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short"}),
+    paid:false
+  });
+  ev.target.reset();
+  setStatus("Nayi entry dal gayi hai.");
+  render();
+});
+
+// Restore a saved API key on this device only.
+const savedKey = localStorage.getItem("khataai_gemini_key");
+if(savedKey) document.getElementById("apiKey").value = savedKey;
+document.getElementById("apiKey").addEventListener("change", ev=>{
+  localStorage.setItem("khataai_gemini_key", ev.target.value.trim());
+});
+
+renderKhataPaper();
+render();
+</script>
+</body>
+</html>
