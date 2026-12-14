@@ -5,6 +5,7 @@
 const ALLOWED_ORIGINS = [
   "https://haris-mughal-dev.github.io",
   "https://khata-ai.netlify.app",
+  "https://khata-ai-pk.netlify.app",
   "http://localhost:8000",
   "http://127.0.0.1:8000"
 ];
@@ -46,35 +47,43 @@ export default async (req) => {
     return reply(400, { error: "Photo ka format support nahi hai. JPG ya PNG lagao." }, origin);
   }
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const models = [process.env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
   const prompt = `This is a photo of a Pakistani shopkeeper's paper credit ledger (udhaar khata). Extract every entry.
 Return ONLY a JSON array, no markdown, in this exact shape:
 [{"name":"customer name","item":"item bought","amount":123,"date":"12 Dec","paid":false}]
 Rules: amount is a number in rupees with no commas. If the item is unclear, use "Udhaar". If the date is unclear, use "". paid is true only if the entry is clearly crossed out or marked paid. Read Urdu, Roman Urdu and English handwriting.`;
 
-  let res;
-  try {
-    res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: image } }] }],
-          generationConfig: { response_mime_type: "application/json" }
-        })
-      }
-    );
-  } catch {
-    return reply(502, { error: "AI service tak pohanch nahi ho saki. Dobara koshish karo." }, origin);
+  let res = null;
+  let lastErrorText = "";
+  for (const model of models) {
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: image } }] }],
+            generationConfig: { response_mime_type: "application/json" }
+          })
+        }
+      );
+    } catch {
+      return reply(502, { error: "AI service tak pohanch nahi ho saki. Dobara koshish karo." }, origin);
+    }
+    if (res.ok) break;
+    lastErrorText = await res.text();
+    if (res.status !== 404 && res.status !== 400) break;
   }
 
-  if (!res.ok) {
-    const status = res.status === 429 ? 429 : 502;
-    const error = res.status === 429
+  if (!res || !res.ok) {
+    const status = res && res.status === 429 ? 429 : 502;
+    const error = res && res.status === 429
       ? "Aaj ki free limit khatam ho gayi hai. Kal dobara koshish karo."
       : "AI scan nahi ho saka. Saaf roshni me seedhi photo le kar dobara lagao.";
-    return reply(status, { error }, origin);
+    let detail = "";
+    try { detail = String(JSON.parse(lastErrorText)?.error?.message || "").slice(0, 200); } catch {}
+    return reply(status, { error, detail }, origin);
   }
 
   const data = await res.json();
