@@ -134,8 +134,8 @@
       <div class="status" id="status" role="status"></div>
 
       <details>
-        <summary>Asli photo par AI chalana hai?</summary>
-        <p>Apni Google Gemini API key yahan dalo. Key sirf tumhare browser me rehti hai, kahin bheji nahi jati siwaye Google ke. Key ke baghair sample demo chalta hai aur entries haath se bhi dal sakte ho.</p>
+        <summary>Apni API key istemal karni hai? (zaroori nahi)</summary>
+        <p>Photo scan key ke baghair bhi chalta hai, server par key pehle se lagi hai. Agar apni Google Gemini API key istemal karni hai to yahan dalo, wo sirf tumhare browser me rahegi.</p>
         <label for="apiKey">Gemini API key</label>
         <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
         <label for="modelName">Model</label>
@@ -268,17 +268,18 @@ async function scan(){
   paper.classList.add("scanning");
   document.getElementById("scanBtn").disabled = true;
   try{
-    if(uploadedImage && key){
+    if(uploadedImage){
       setStatus("AI photo parh raha hai...");
-      const found = await extractWithGemini(key);
-      if(!found.length) throw new Error("Photo me koi entry nahi mili. Saaf photo lagao ya haath se entry dalo.");
+      let found;
+      try{
+        found = key ? await extractWithGemini(key) : await extractViaServer();
+      }catch(serverErr){
+        if(key) throw serverErr;
+        throw new Error(serverErr.message || "Scan nahi ho saka. Dobara koshish karo.");
+      }
+      if(!found.length) throw new Error("Photo me koi entry nahi mili. Saaf roshni me seedhi photo le kar lagao, ya haath se entry dalo.");
       entries = found;
       setStatus(`Ho gaya. AI ne ${found.length} entries nikal leen. Ghalti ho to table me theek kar lo.`);
-    }else if(uploadedImage && !key){
-      document.querySelector("details").open = true;
-      setStatus("Photo lag gayi hai, lekin scan ke liye Gemini API key chahiye. Neeche key dalo, phir dobara scan dabao.");
-      document.getElementById("apiKey").focus();
-      await wait(400);
     }else{
       for(const step of ["Photo parh raha hai...","Naam aur rakam nikal raha hai...","Har bande ka total bana raha hai..."]){
         setStatus(step); await wait(750);
@@ -295,6 +296,26 @@ async function scan(){
   }
 }
 function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+async function extractViaServer(){
+  // Key server par chhupi hai, visitor ko kuch dalna nahi parta.
+  const endpoint = location.hostname.endsWith("netlify.app")
+    ? "/.netlify/functions/scan"
+    : "https://khata-ai.netlify.app/.netlify/functions/scan";
+  let res;
+  try{
+    res = await fetch(endpoint, {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({image:uploadedImage.base64, mime:uploadedImage.mime})
+    });
+  }catch(e){
+    throw new Error("Scan server tak pohanch nahi ho saki. Internet check karke dobara koshish karo.");
+  }
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error || "Scan nahi ho saka. Dobara koshish karo.");
+  return Array.isArray(data.entries) ? data.entries : [];
+}
 
 async function extractWithGemini(key){
   const model = document.getElementById("modelName").value.trim() || "gemini-2.5-flash";

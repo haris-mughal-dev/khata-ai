@@ -29,13 +29,14 @@ hisaab: take a photo, get a clean digital list.
 - **WhatsApp reminder:** one tap creates a polite Roman Urdu reminder with
   the full breakdown, ready to copy or send.
 - **Manual entry and search** for days when there is no photo.
-- **Private by design:** entries and your API key stay in your own browser
-  (localStorage). Nothing is sent to a server except the photo you choose
-  to scan, which goes directly to Google Gemini with your own key.
+- **No key needed:** photo scanning works out of the box. The Gemini API
+  key lives only on the server (Netlify Function), never in the browser.
+- **Private by design:** entries stay in your own browser (localStorage).
+  Only the photo you choose to scan is sent, to the scan function.
 
 ## How to run
 
-It is a single self-contained `index.html`. No build step, no dependencies.
+The frontend is a single self-contained `index.html` with no build step. Photo scanning uses the Netlify Function in `netlify/functions/`.
 
 ```bash
 # Option 1: just open the file
@@ -46,21 +47,30 @@ python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
-## Using real AI scan
+## How scanning works
 
-1. Get a free Gemini API key from Google AI Studio.
-2. Open KhataAI, expand "Asli photo par AI chalana hai?" and paste the key.
-3. Upload a khata photo and press **AI se scan karo**.
+The live demo scans real photos with no setup: the page sends the photo to
+a small Netlify Function (`netlify/functions/scan.mjs`), which calls the
+Gemini vision API with a server-side key and returns structured entries.
 
-The key is stored only in your browser and is sent only to Google's
-Gemini API. Without a key, the sample demo and manual entry still work.
+To run your own copy:
+
+1. Deploy this repo to Netlify (publish directory `.`, functions are
+   picked up from `netlify.toml`).
+2. Set the `GEMINI_API_KEY` environment variable in Netlify to a free key
+   from Google AI Studio.
+3. Optionally set `GEMINI_MODEL` (default `gemini-2.5-flash`).
+
+Visitors can also paste their own Gemini key in the app settings, in which
+case the browser calls Gemini directly and the key never leaves the device.
 
 ## Tech
 
-- HTML, CSS and vanilla JavaScript in one file
-- Google Gemini vision API (bring your own key) for handwriting extraction
+- HTML, CSS and vanilla JavaScript frontend
+- Netlify Function (serverless) holding the Gemini API key
+- Google Gemini vision API for handwriting extraction
 - localStorage for persistence
-- Hosted free on GitHub Pages
+- Frontend hosted free on GitHub Pages, scan function on Netlify
 
 ## Roadmap
 
