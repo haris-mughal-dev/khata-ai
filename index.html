@@ -301,7 +301,7 @@ async function extractViaServer(){
   // Key server par chhupi hai, visitor ko kuch dalna nahi parta.
   const endpoint = location.hostname.endsWith("netlify.app")
     ? "/.netlify/functions/scan"
-    : "https://khata-ai.netlify.app/.netlify/functions/scan";
+    : "https://khata-ai-pk.netlify.app/.netlify/functions/scan";
   let res;
   try{
     res = await fetch(endpoint, {
@@ -313,7 +313,7 @@ async function extractViaServer(){
     throw new Error("Scan server tak pohanch nahi ho saki. Internet check karke dobara koshish karo.");
   }
   const data = await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(data.error || "Scan nahi ho saka. Dobara koshish karo.");
+  if(!res.ok) throw new Error((data.error || "Scan nahi ho saka. Dobara koshish karo.") + (data.detail ? " (" + data.detail + ")" : ""));
   return Array.isArray(data.entries) ? data.entries : [];
 }
 
