@@ -275,8 +275,10 @@ async function scan(){
       entries = found;
       setStatus(`Ho gaya. AI ne ${found.length} entries nikal leen. Ghalti ho to table me theek kar lo.`);
     }else if(uploadedImage && !key){
-      setStatus("Photo lag gayi hai. Asli AI scan ke liye neeche apni Gemini API key dalo, ya sample scan dekho.");
-      await wait(900);
+      document.querySelector("details").open = true;
+      setStatus("Photo lag gayi hai, lekin scan ke liye Gemini API key chahiye. Neeche key dalo, phir dobara scan dabao.");
+      document.getElementById("apiKey").focus();
+      await wait(400);
     }else{
       for(const step of ["Photo parh raha hai...","Naam aur rakam nikal raha hai...","Har bande ka total bana raha hai..."]){
         setStatus(step); await wait(750);
@@ -308,7 +310,15 @@ Rules: amount is a number in rupees with no commas. If the item is unclear, use 
       {inline_data:{mime_type:uploadedImage.mime, data:uploadedImage.base64}}
     ]}], generationConfig:{response_mime_type:"application/json"}})
   });
-  if(!res.ok) throw new Error("Gemini API ne jawab nahi diya (" + res.status + "). Key aur model ka naam check karo.");
+  if(!res.ok){
+    let detail = "";
+    try{ const err = await res.json(); detail = err?.error?.message || ""; }catch(e){}
+    const hint = res.status === 400 ? "API key, model ka naam ya photo ka format check karo."
+      : res.status === 403 ? "API key ko ijazat nahi mili. Google AI Studio me key check karo."
+      : res.status === 429 ? "Free limit khatam ho gayi hai. Thodi dair baad dobara koshish karo."
+      : "Thodi dair baad dobara koshish karo.";
+    throw new Error("Scan nahi ho saka (" + res.status + "). " + hint + (detail ? " Google ka jawab: " + detail : ""));
+  }
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("") || "[]";
   const parsed = JSON.parse(text.replace(/```json|```/g,"").trim());
@@ -336,12 +346,26 @@ document.getElementById("photoInput").addEventListener("change", ev=>{
   if(!file) return;
   const reader = new FileReader();
   reader.onload = ()=>{
-    const dataUrl = reader.result;
-    uploadedImage = {base64:String(dataUrl).split(",")[1], mime:file.type || "image/jpeg"};
-    const img = document.getElementById("photoPreview");
-    img.src = dataUrl; img.style.display = "block";
-    document.getElementById("khataPaper").style.display = "none";
-    setStatus("Photo lag gayi. Ab AI se scan karo dabao.");
+    const image = new Image();
+    image.onload = ()=>{
+      // Bari photo ko chhota karke JPEG banao, taake scan tez aur pakka ho.
+      const maxSide = 1600;
+      const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      uploadedImage = {base64:dataUrl.split(",")[1], mime:"image/jpeg"};
+      const img = document.getElementById("photoPreview");
+      img.src = dataUrl; img.style.display = "block";
+      document.getElementById("khataPaper").style.display = "none";
+      setStatus("Photo lag gayi. Ab AI se scan karo dabao.");
+    };
+    image.onerror = ()=>{
+      setStatus("Ye photo ka format app nahi parh saki. Photo ka screenshot le kar lagao, ya JPG photo lagao.");
+    };
+    image.src = reader.result;
   };
   reader.readAsDataURL(file);
 });
